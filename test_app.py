@@ -18,7 +18,7 @@ from PIL import Image
 import app as app_module
 import auth
 from app import clean_phone, create_app
-from models import Report, Rescuer, db
+from models import Report, ReportAttempt, Rescuer, db
 
 ADMIN = "admin@example.com"
 
@@ -70,9 +70,9 @@ def add_partner(name="Paws Chennai", email="paws@gmail.com", city="Chennai", kin
     return rescuer
 
 
-def photo_file(name="dog.jpg"):
+def photo_file(name="dog.jpg", exif=None, size=(20, 20)):
     buffer = io.BytesIO()
-    Image.new("RGB", (20, 20), "brown").save(buffer, format="JPEG")
+    Image.new("RGB", size, "brown").save(buffer, format="JPEG", exif=exif or b"")
     buffer.seek(0)
     return (buffer, name)
 
@@ -171,6 +171,96 @@ def test_public_cannot_change_status(client):
     response = client.post(f"/r/{report.public_id}/status", data={"status": "closed"})
     assert response.status_code == 302 and "/login" in response.location
     assert db.session.get(Report, report.id).status == "new"
+
+
+def test_photo_is_stored_cleaned_and_served(client):
+    exif = Image.Exif()
+    exif[0x0110] = "Secret Phone Model"  # camera model tag
+    exif[0x8825] = {2: (13.0, 5.0, 0.0)}  # GPS info
+    report = submit_report(client, photo=photo_file(exif=exif.tobytes(), size=(3000, 2000)))
+
+    stored = Image.open(io.BytesIO(report.photo_data))
+    assert stored.format == "JPEG"
+    assert max(stored.size) == 1600            # shrunk
+    assert len(stored.getexif()) == 0           # no hidden data left
+    assert b"Secret Phone Model" not in report.photo_data
+
+    response = client.get(f"/photo/{report.public_id}.jpg")
+    assert response.status_code == 200
+    assert response.mimetype == "image/jpeg"
+    assert client.get("/photo/nope.jpg").status_code == 404
+
+
+def test_rejects_other_file_types(client):
+    buffer = io.BytesIO()
+    Image.new("RGB", (20, 20)).save(buffer, format="BMP")
+    buffer.seek(0)
+    response = client.post("/report", data={"photo": (buffer, "x.bmp")},
+                           content_type="multipart/form-data", follow_redirects=True)
+    assert b"Please choose a photo" in response.data
+
+
+def test_daily_limit_per_ip(client, flask_app):
+    add_partner()
+    for _ in range(flask_app.config["REPORTS_PER_DAY"]):
+        assert client.post("/report", data={"photo": photo_file()},
+                           content_type="multipart/form-data").status_code == 302
+
+    response = client.post("/report", data={"photo": photo_file()}, content_type="multipart/form-data")
+    assert response.status_code == 429
+    page = response.get_data(as_text=True)
+    assert "You've sent 5 reports today" in page
+    assert "about 24 hours" in page
+    assert "Paws Chennai" in page               # emergency contacts still shown
+    assert Report.query.count() == 5
+
+    # A different visitor is not affected.
+    other = client.post("/report", data={"photo": photo_file()}, content_type="multipart/form-data",
+                        environ_base={"REMOTE_ADDR": "10.0.0.9"})
+    assert other.status_code == 302
+
+
+def test_old_attempts_expire(client, flask_app):
+    from datetime import timedelta
+    from models import utc_now
+    with flask_app.test_request_context(environ_base={"REMOTE_ADDR": "127.0.0.1"}):
+        hashed = app_module.ip_hash(flask_app)
+    for _ in range(5):
+        db.session.add(ReportAttempt(ip_hash=hashed, created_at=utc_now() - timedelta(hours=25)))
+    db.session.commit()
+    assert client.post("/report", data={"photo": photo_file()},
+                       content_type="multipart/form-data").status_code == 302
+
+
+def test_failed_triage_still_counts(client, monkeypatch):
+    monkeypatch.setattr(app_module.triage_module, "triage",
+                        lambda path, note="": (_ for _ in ()).throw(RuntimeError("down")))
+    client.post("/report", data={"photo": photo_file()}, content_type="multipart/form-data")
+    assert ReportAttempt.query.count() == 1
+
+
+def test_ip_is_not_stored(client):
+    client.post("/report", data={"photo": photo_file()}, content_type="multipart/form-data")
+    attempt = ReportAttempt.query.one()
+    assert "127.0.0.1" not in attempt.ip_hash and len(attempt.ip_hash) == 64
+
+
+def test_staff_are_not_limited(client):
+    sign_in(client, ADMIN)
+    for _ in range(7):
+        client.post("/report", data={"photo": photo_file()}, content_type="multipart/form-data")
+    assert Report.query.count() == 7
+
+
+def test_app_name_setting(flask_app, client):
+    flask_app.config["APP_NAME"] = "Piddu"
+    page = client.get("/").get_data(as_text=True)
+    assert "Piddu" in page and "Rescue Lens" not in page
+
+
+def test_postgres_url_is_fixed(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgres://u:p@host/db")
+    assert app_module.database_url() == "postgresql+psycopg://u:p@host/db"
 
 
 # ---- Sign-in ----------------------------------------------------------------

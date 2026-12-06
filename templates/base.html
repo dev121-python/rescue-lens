@@ -4,15 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#c2410c">
-  <title>{% block title %}Rescue Lens{% endblock %}</title>
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <script>
+    // Apply the saved theme before the page draws, so it doesn't flash white.
+    (function () {
+      var saved = localStorage.getItem("theme");
+      var dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    })();
+  </script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">🐾</span> Rescue Lens</a>
+      <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">🐾</span> {{ app_name }}</a>
       <nav>
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Switch dark / light mode" title="Switch dark / light mode">
+          <span class="icon-moon">🌙</span><span class="icon-sun">☀️</span>
+        </button>
         <a href="{{ url_for('index') }}" class="{{ 'active' if request.endpoint == 'index' }}">Report</a>
         {% if current_user %}
           {% if current_user.role == 'admin' %}
@@ -39,7 +51,7 @@
             </div>
           </details>
         {% else %}
-          <a href="{{ url_for('login') }}" class="{{ 'active' if request.endpoint == 'login' }}">Partner sign in</a>
+          <a href="{{ url_for('login') }}" class="{{ 'active' if request.endpoint == 'login' }}"><span class="hide-sm">Partner </span>Sign in</a>
         {% endif %}
       </nav>
     </div>
@@ -55,9 +67,21 @@
   </main>
 
   <footer>
-    Rescue Lens gives first-aid guidance only, not a veterinary diagnosis.
+    {{ app_name }} gives first-aid guidance only, not a veterinary diagnosis.
     Always contact a rescuer or vet.
   </footer>
+  <script>
+    document.getElementById("theme-toggle").addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("theme", next);
+    });
+    // Close the account menu when tapping elsewhere.
+    document.addEventListener("click", (e) => {
+      const menu = document.querySelector(".user-menu[open]");
+      if (menu && !menu.contains(e.target)) menu.removeAttribute("open");
+    });
+  </script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

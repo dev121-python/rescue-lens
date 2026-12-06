@@ -145,7 +145,7 @@ def init_auth(app):
             wanted = PARTNER_KINDS.get(session.get("login_as"), "partner")
             flash(
                 f"{email} is not registered as a {wanted.lower()}. "
-                "Ask the Rescue Lens admin to add this Google account.",
+                f"Ask the {app.config['APP_NAME']} admin to add this Google account.",
                 "error",
             )
             return redirect(url_for("login"))

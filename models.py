@@ -53,7 +53,10 @@ class Report(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     # Random id used in links, so reports can't be guessed one by one.
     public_id = db.Column(db.String(32), unique=True, default=new_public_id)
-    photo = db.Column(db.String(200), nullable=False)  # file name in uploads/
+    photo = db.Column(db.String(200), default="")  # old versions: file name in static/uploads/
+    # The cleaned JPEG itself. Kept in the database so free hosts that wipe
+    # their disk on restart don't lose photos. deferred = only loaded when asked.
+    photo_data = db.deferred(db.Column(db.LargeBinary))
     note = db.Column(db.Text, default="")
     city = db.Column(db.String(80), default="")
     location_text = db.Column(db.String(300), default="")
@@ -87,6 +90,17 @@ class Report(db.Model):
         if self.location_text:
             return "https://maps.google.com/?q=" + quote(self.location_text)
         return ""
+
+
+class ReportAttempt(db.Model):
+    """One report sent by a passerby, used for the daily limit.
+
+    Stores a scrambled (hashed) IP, never the IP itself.
+    """
+
+    id = db.Column(db.Integer, primary_key=True)
+    ip_hash = db.Column(db.String(64), index=True, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), default=utc_now, index=True)
 
 
 def sort_cases(reports):

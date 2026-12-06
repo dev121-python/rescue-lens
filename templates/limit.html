@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Daily limit reached · {{ app_name }}{% endblock %}
+{% block content %}
+<section class="card center">
+  <div class="big-emoji">⏳</div>
+  <h1>You've sent {{ config.REPORTS_PER_DAY }} reports today</h1>
+  <p class="muted">Thank you for looking out for animals! To keep the service free for everyone,
+    each person can send {{ config.REPORTS_PER_DAY }} reports a day.
+    You can report again in about {{ hours }} hour{{ '' if hours == 1 else 's' }}.</p>
+</section>
+
+{% if rescuers %}
+<section class="card">
+  <h2>Emergency? Contact a rescuer directly</h2>
+  <ul class="contacts">
+    {% for r in rescuers %}
+      <li>
+        <div class="contact-info">
+          <strong>{{ r.name }}</strong>
+          <span class="muted small"><span class="kind kind-{{ r.kind }}">{{ r.kind_label }}</span>
+            {{ r.area ~ ', ' if r.area }}{{ r.city }}</span>
+        </div>
+        <div class="contact-actions">
+          <a class="btn btn-soft btn-sm" href="tel:+{{ r.phone }}">Call</a>
+          <a class="btn btn-whatsapp btn-sm" href="https://wa.me/{{ r.phone }}" target="_blank" rel="noopener">WhatsApp</a>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

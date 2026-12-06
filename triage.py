@@ -151,7 +151,8 @@ TRIAGE_TOOL = {
 # 3. Helper: shrink the photo and turn it into base64 text
 # ---------------------------------------------------------------------------
 def prepare_image(image_path):
-    """Open an image, shrink it, and return it as a base64 JPEG string."""
+    """Open an image (file path or file-like object), shrink it, and return
+    it as a base64 JPEG string."""
     img = Image.open(image_path)
 
     # PNGs can have transparency (RGBA); JPEG needs plain RGB.

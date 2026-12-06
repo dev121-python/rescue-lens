@@ -8,6 +8,8 @@ AI first responder for injured strays in India: photo → urgency + safe steps �
 4. **Rescue groups and vet clinics** sign in with Google to see cases in their city, take a case ("Help on the way" is then shown to the reporter), and mark it rescued or closed.
 5. **The admin** signs in with Google to see every case and add or remove rescue groups and vets. Only people the admin adds can sign in.
 
+Also: dark mode (follows the phone's setting, with a 🌙/☀️ switch), a limit of 5 reports per person per day (`REPORTS_PER_DAY`), and photos are cleaned before saving: shrunk, turned the right way up, and stripped of hidden data such as GPS location and phone model.
+
 | Who | Signs in? | Can do |
 |---|---|---|
 | Passerby | No | Report an animal, alert rescuers on WhatsApp |
@@ -39,6 +41,24 @@ flask --app app run --debug
 Open http://127.0.0.1:5000 (use the same host you added as a redirect URI). Click **Partner sign in → Admin sign in**, then add your rescue groups and vets from the admin dashboard.
 
 Upgrading from the first version? Your existing `rescue_lens.db` is upgraded automatically on start. Old rescuers have no sign-in email, so remove and re-add them from the admin dashboard.
+
+## Put it online for free (Render + Neon)
+Render's free plan runs the app, but it wipes its disk on every restart, so the
+database lives on Neon's free Postgres instead (photos are stored in the database too).
+
+1. **Database:** sign up at https://neon.tech, create a project, and copy its connection string (`postgresql://...`).
+2. **App:** sign up at https://render.com with GitHub → **New → Web Service** → pick this repo.
+   - Build command: `pip install -r requirements.txt`
+   - Start command: `gunicorn app:app`
+   - Instance type: **Free**
+3. In Render → **Environment**, add the same values as your `.env`, plus:
+   - `DATABASE_URL` = the Neon connection string
+   - `BEHIND_PROXY` = `1`
+   - `SECRET_KEY` = a new long random string (don't reuse your local one)
+4. In Google Cloud → Credentials, add `https://<your-app>.onrender.com/auth/callback` as a redirect URI.
+5. Open `https://<your-app>.onrender.com`. Every push to `main` redeploys automatically.
+
+**Catch:** free Render apps go to sleep after 15 minutes without visitors, and the next visit takes about a minute to wake up. That's bad for an emergency app. A free uptime monitor (e.g. UptimeRobot) that pings the site every 10 minutes keeps it awake; one app running all month fits in Render's free hours. Free plans and limits change, so check the current terms on each site.
 
 ## Tests
 ```bash

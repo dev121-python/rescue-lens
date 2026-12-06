@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Partner sign in · Rescue Lens{% endblock %}
+{% block title %}Partner sign in · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="hero">
   <h1>Partner sign in</h1>
-  <p>For rescue groups and vet clinics working with Rescue Lens.
+  <p>For rescue groups and vet clinics working with {{ app_name }}.
     <br><span class="muted small">Reporting an animal? <a href="{{ url_for('index') }}">You don't need an account.</a></span></p>
 </section>
 
@@ -31,7 +31,7 @@
 </div>
 
 <p class="center muted small">
-  Not registered yet? Ask the Rescue Lens admin to add your Gmail address.
+  Not registered yet? Ask the {{ app_name }} admin to add your Gmail address.
   · <a href="{{ url_for('login_google', as='admin', next=next) }}">Admin sign in</a>
 </p>
 {% endblock %}

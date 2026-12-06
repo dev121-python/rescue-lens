@@ -14,14 +14,18 @@ Run it (with venv active):
     flask --app app run --debug
 """
 
+import hashlib
+import hmac
+import io
 import os
 import secrets
-import uuid
+from datetime import timedelta
 from urllib.parse import quote
 
 from dotenv import load_dotenv
-from flask import Flask, abort, flash, g, redirect, render_template, request, url_for
-from PIL import Image, UnidentifiedImageError
+from flask import Flask, abort, flash, g, redirect, render_template, request, send_file, url_for
+from PIL import Image, ImageOps, UnidentifiedImageError
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 import triage as triage_module
 from auth import admin_emails, init_auth, role_required
@@ -30,8 +34,10 @@ from models import (
     STATUSES,
     URGENCY_ORDER,
     Report,
+    ReportAttempt,
     Rescuer,
     db,
+    utc_now,
     sort_cases,
     upgrade_sqlite_schema,
 )
@@ -40,7 +46,7 @@ load_dotenv()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads")
-ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
+MAX_PHOTO_SIDE = 1600  # pixels; bigger photos are shrunk before saving
 
 URGENCY_LABELS = {
     "critical": ("Critical", "Act now - life-threatening"),
@@ -62,24 +68,43 @@ PARTNER_ROLES = tuple(PARTNER_KINDS)
 # ---------------------------------------------------------------------------
 # 1. App setup
 # ---------------------------------------------------------------------------
+def database_url():
+    url = os.environ.get("DATABASE_URL") or "sqlite:///" + os.path.join(BASE_DIR, "rescue_lens.db")
+    # Hosts like Render/Neon give "postgres://..."; SQLAlchemy wants this form.
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 def create_app(config=None):
     app = Flask(__name__)
+    behind_proxy = os.environ.get("BEHIND_PROXY") == "1"
     app.config.update(
+        # Change the app's name in one place (e.g. APP_NAME=Piddu in .env).
+        APP_NAME=os.environ.get("APP_NAME", "Rescue Lens"),
+        # How many reports one IP address may send in 24 hours.
+        REPORTS_PER_DAY=int(os.environ.get("REPORTS_PER_DAY", "5")),
         # Signs the login cookie. If it's missing we use a random one, so
         # nobody can forge a login - but everyone is signed out on restart.
         SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32),
-        SQLALCHEMY_DATABASE_URI=os.environ.get(
-            "DATABASE_URL", "sqlite:///" + os.path.join(BASE_DIR, "rescue_lens.db")
-        ),
+        SQLALCHEMY_DATABASE_URI=database_url(),
+        SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},  # survive DB sleeping
         MAX_CONTENT_LENGTH=10 * 1024 * 1024,  # 10 MB upload limit
         UPLOAD_FOLDER=UPLOAD_FOLDER,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=behind_proxy,  # online = HTTPS only
+        PREFERRED_URL_SCHEME="https" if behind_proxy else "http",
     )
     if config:
         app.config.update(config)
 
-    os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+    if behind_proxy:
+        # Online hosts sit behind a proxy: trust it for the real visitor IP
+        # and for https. Don't turn this on locally, or IPs can be faked.
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
     db.init_app(app)
     with app.app_context():
         db.create_all()
@@ -110,27 +135,61 @@ def parse_float(raw, low, high):
     return value if low <= value <= high else None
 
 
-def save_photo(file_storage, folder):
-    """Check the upload is a real image and save it under a random name.
+def clean_photo(file_storage):
+    """Check the upload is a real image and return a cleaned JPEG (bytes).
 
-    Returns the saved file name, or None if the file is not a usable image.
+    Re-saving the pixels drops everything hidden in the file (EXIF data such
+    as the exact GPS spot, phone model and time). Returns None if the file
+    is not a usable image.
     """
     if not file_storage or not file_storage.filename:
         return None
-    ext = file_storage.filename.rsplit(".", 1)[-1].lower()
-    if ext not in ALLOWED_EXTENSIONS:
-        return None
-
-    # Make sure it really is an image (not just named .jpg).
     try:
-        Image.open(file_storage.stream).verify()
-    except (UnidentifiedImageError, OSError, SyntaxError):
+        # Only common photo formats (the JPEG reader also handles MPO phone photos).
+        img = Image.open(file_storage.stream, formats=["JPEG", "PNG", "WEBP"])
+        img.load()
+    except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError):
         return None
-    file_storage.stream.seek(0)
 
-    name = f"{uuid.uuid4().hex}.{ext}"
-    file_storage.save(os.path.join(folder, name))
-    return name
+    img = ImageOps.exif_transpose(img)  # keep phone photos the right way up
+    img = img.convert("RGB")
+    img.thumbnail((MAX_PHOTO_SIDE, MAX_PHOTO_SIDE))
+
+    buffer = io.BytesIO()
+    img.save(buffer, format="JPEG", quality=85)  # no exif= passed, so none saved
+    return buffer.getvalue()
+
+
+def ip_hash(app):
+    """A scrambled version of the visitor's IP, so we can count reports
+    without storing anyone's real IP address."""
+    ip = (request.remote_addr or "unknown").encode()
+    return hmac.new(app.config["SECRET_KEY"].encode(), ip, hashlib.sha256).hexdigest()
+
+
+def reports_left(app, hashed_ip):
+    """How many more reports this IP may send now, and when the oldest
+    report in the last 24 hours expires."""
+    since = utc_now() - timedelta(days=1)
+    recent = (
+        ReportAttempt.query.filter(
+            ReportAttempt.ip_hash == hashed_ip, ReportAttempt.created_at >= since
+        )
+        .order_by(ReportAttempt.created_at)
+        .all()
+    )
+    left = app.config["REPORTS_PER_DAY"] - len(recent)
+    retry_at = recent[0].created_at + timedelta(days=1) if recent else None
+    return left, retry_at
+
+
+def hours_until(moment):
+    if moment is None:
+        return 0
+    if moment.tzinfo is None:  # SQLite forgets the timezone
+        moment = moment.replace(tzinfo=utc_now().tzinfo)
+    seconds = (moment - utc_now()).total_seconds()
+    return max(1, round(seconds / 3600))
 
 
 def alert_message(report, report_url):
@@ -230,6 +289,7 @@ def register_routes(app):
             "STATUSES": STATUSES,
             "STATUS_LABELS": STATUS_LABELS,
             "PARTNER_KINDS": PARTNER_KINDS,
+            "app_name": app.config["APP_NAME"],
         }
 
     @app.errorhandler(413)
@@ -254,19 +314,32 @@ def register_routes(app):
 
     @app.post("/report")
     def create_report():
-        photo_name = save_photo(request.files.get("photo"), app.config["UPLOAD_FOLDER"])
-        if not photo_name:
+        # Daily limit per IP (signed-in partners and admins are exempt).
+        hashed_ip = ip_hash(app)
+        if not g.user:
+            left, retry_at = reports_left(app, hashed_ip)
+            if left <= 0:
+                return render_template(
+                    "limit.html",
+                    hours=hours_until(retry_at),
+                    rescuers=Rescuer.query.order_by(Rescuer.city, Rescuer.name).all(),
+                ), 429
+
+        photo_bytes = clean_photo(request.files.get("photo"))
+        if not photo_bytes:
             flash("Please choose a photo (JPG, PNG or WEBP).", "error")
             return redirect(url_for("index"))
 
         note = request.form.get("note", "").strip()[:1000]
-        photo_path = os.path.join(app.config["UPLOAD_FOLDER"], photo_name)
+
+        # Count the attempt before calling Claude: a failed call still costs.
+        db.session.add(ReportAttempt(ip_hash=hashed_ip))
+        db.session.commit()
 
         try:
-            result = triage_module.triage(photo_path, note)
+            result = triage_module.triage(io.BytesIO(photo_bytes), note)
         except Exception as error:  # API down, missing key, etc.
             app.logger.exception("Triage failed")
-            os.remove(photo_path)
             flash(
                 "Sorry, we could not analyse the photo right now. "
                 "Please call a local rescue group directly, and try again. "
@@ -280,7 +353,7 @@ def register_routes(app):
             urgency = "unclear"
 
         report = Report(
-            photo=photo_name,
+            photo_data=photo_bytes,
             note=note,
             city=request.form.get("city", "").strip()[:80],
             location_text=request.form.get("location_text", "").strip()[:300],
@@ -317,6 +390,21 @@ def register_routes(app):
             can_manage=can_manage(report),
             my_rescuer=user["rescuer"] if user else None,
         )
+
+    @app.get("/photo/<public_id>.jpg")
+    def report_photo(public_id):
+        report = get_report(public_id)
+        if report.photo_data:
+            response = send_file(io.BytesIO(report.photo_data), mimetype="image/jpeg")
+            response.cache_control.public = True
+            response.cache_control.max_age = 86400
+            return response
+        # Reports from before photos were kept in the database.
+        if report.photo:
+            path = os.path.join(app.config["UPLOAD_FOLDER"], os.path.basename(report.photo))
+            if os.path.exists(path):
+                return send_file(path)
+        abort(404)
 
     @app.post("/r/<public_id>/alerted")
     def mark_alerted(public_id):

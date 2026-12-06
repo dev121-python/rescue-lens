@@ -17,7 +17,7 @@
 
 {% macro case_card(r, show_claimer=true) -%}
   <a class="case {{ 'case-closed' if not r.is_open }} case-{{ r.urgency }}" href="{{ url_for('show_report', public_id=r.public_id) }}">
-    <img src="{{ url_for('static', filename='uploads/' ~ r.photo) }}" alt="" loading="lazy">
+    <img src="{{ url_for('report_photo', public_id=r.public_id) }}" alt="" loading="lazy">
     <div class="case-body">
       <div class="case-top">
         {{ urgency_pill(r.urgency) }}

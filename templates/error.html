@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ error.code }} · Rescue Lens{% endblock %}
+{% block title %}{{ error.code }} · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="card center">
   <div class="big-emoji">{{ {404: '🔍', 403: '🔒'}.get(error.code, '⚠️') }}</div>

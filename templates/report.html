@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import status_pill with context %}
-{% block title %}{{ report.animal|capitalize }} · {{ URGENCY_LABELS[report.urgency][0] }} · Rescue Lens{% endblock %}
+{% block title %}{{ report.animal|capitalize }} · {{ URGENCY_LABELS[report.urgency][0] }} · {{ app_name }}{% endblock %}
 {% block content %}
 <section class="urgency-banner urgency-{{ report.urgency }}">
   <span class="urgency-icon">{{ {'critical': '🚨', 'urgent': '⚠️', 'stable': '✅', 'unclear': '❔'}[report.urgency] }}</span>
@@ -18,7 +18,7 @@
 
 <section class="card">
   <div class="report-head">
-    <img src="{{ url_for('static', filename='uploads/' ~ report.photo) }}" alt="Photo of the reported animal">
+    <img src="{{ url_for('report_photo', public_id=report.public_id) }}" alt="Photo of the reported animal">
     <div>
       <h1>{{ report.animal|capitalize }}</h1>
       <p class="summary">{{ data.summary_for_rescuer }}</p>
