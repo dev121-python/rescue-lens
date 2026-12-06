@@ -49,7 +49,7 @@ database lives on Neon's free Postgres instead (photos are stored in the databas
 1. **Database:** sign up at https://neon.tech, create a project, and copy its connection string (`postgresql://...`).
 2. **App:** sign up at https://render.com with GitHub → **New → Web Service** → pick this repo.
    - Build command: `pip install -r requirements.txt`
-   - Start command: `gunicorn app:app`
+   - Start command: `gunicorn app:app` (settings are in `gunicorn.conf.py`)
    - Instance type: **Free**
 3. In Render → **Environment**, add the same values as your `.env`, plus:
    - `DATABASE_URL` = the Neon connection string

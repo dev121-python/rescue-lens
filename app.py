@@ -121,6 +121,10 @@ def create_app(config=None):
     with app.app_context():
         db.create_all()
         upgrade_sqlite_schema()
+        # Close start-up connections so each server worker opens its own
+        # (Postgres only: closing an in-memory SQLite database would empty it).
+        if db.engine.dialect.name != "sqlite":
+            db.engine.dispose()
 
     init_auth(app)
     register_routes(app)
