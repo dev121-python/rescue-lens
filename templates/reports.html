@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Cases · Rescue Lens{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Cases</h1>
+  {% if reports %}
+  <ul class="cases">
+    {% for r in reports %}
+      <li class="{{ 'done' if r.status in ('rescued', 'closed') }}">
+        <a href="{{ url_for('show_report', report_id=r.id) }}">
+          <img src="{{ url_for('static', filename='uploads/' ~ r.photo) }}" alt="">
+          <div>
+            <span class="pill urgency-{{ r.urgency }}">{{ r.urgency }}</span>
+            <strong>{{ r.animal|capitalize }}</strong>
+            <span class="muted small">#{{ r.id }} · {{ r.city or 'no city' }} · {{ r.created_at.strftime('%d %b, %H:%M') }} · {{ r.status }}</span>
+            <div class="small">{{ (r.triage or {}).get('summary_for_rescuer', '') }}</div>
+          </div>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+    <p class="muted">No reports yet. <a href="{{ url_for('index') }}">Report an animal</a>.</p>
+  {% endif %}
+</section>
+{% endblock %}

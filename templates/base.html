@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Rescue Lens{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}">🐾 Rescue Lens</a>
+    <nav>
+      <a href="{{ url_for('index') }}">Report</a>
+      <a href="{{ url_for('list_reports') }}">Cases</a>
+      <a href="{{ url_for('rescuers') }}">Rescuers</a>
+    </nav>
+  </header>
+  <main>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, text in messages %}
+        <div class="flash flash-{{ category }}">{{ text }}</div>
+      {% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer>
+    Rescue Lens gives first-aid guidance only, not a veterinary diagnosis.
+    Always contact a rescuer or vet.
+  </footer>
+</body>
+</html>

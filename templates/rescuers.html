@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Rescuers · Rescue Lens{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Local rescuers</h1>
+  <p class="muted small">People and NGOs who get WhatsApp alerts for reports in their city.
+    Only add numbers with the owner's permission.</p>
+  {% if rescuers %}
+    <ul class="contacts">
+      {% for r in rescuers %}
+        <li>
+          <div>
+            <strong>{{ r.name }}</strong>
+            <span class="muted small">+{{ r.phone }} · {{ r.area ~ ', ' if r.area }}{{ r.city }}{{ ' · ' ~ r.animals if r.animals }}</span>
+          </div>
+          <form method="post" action="{{ url_for('delete_rescuer', rescuer_id=r.id) }}"
+                onsubmit='return confirm({{ ("Remove " ~ r.name ~ "?")|tojson }});'>
+            <button type="submit" class="danger">Remove</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="muted">No rescuers yet.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Add a rescuer</h2>
+  <form method="post">
+    <label>Name / organisation *<input name="name" required maxlength="120"></label>
+    <label>WhatsApp number *<input name="phone" type="tel" required maxlength="20" placeholder="98765 43210 or +91 98765 43210"></label>
+    <label>City *<input name="city" required maxlength="80"></label>
+    <label>Area<input name="area" maxlength="120" placeholder="e.g. Koramangala"></label>
+    <label>Animals they help<input name="animals" maxlength="120" placeholder="e.g. dogs, cats, birds"></label>
+    <button type="submit">Add rescuer</button>
+  </form>
+</section>
+{% endblock %}

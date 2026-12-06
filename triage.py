@@ -16,7 +16,16 @@ from PIL import Image
 load_dotenv()
 
 # The client reads ANTHROPIC_API_KEY from the environment automatically.
-client = Anthropic()
+# It is created on first use, so the web app can still start (and show a
+# friendly error) if the key is missing.
+_client = None
+
+
+def get_client():
+    global _client
+    if _client is None:
+        _client = Anthropic()
+    return _client
 
 # Check the models page in the docs and swap this if needed.
 MODEL = "claude-sonnet-5-5"
@@ -163,7 +172,7 @@ def prepare_image(image_path):
 # ---------------------------------------------------------------------------
 def ask_claude(image_data, note_text):
     """Make one API call. Returns the filled-in form (dict) or None."""
-    response = client.messages.create(
+    response = get_client().messages.create(
         model=MODEL,
         max_tokens=800,
         system=SYSTEM_PROMPT,
