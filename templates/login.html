@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Partner sign in · Rescue Lens{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Partner sign in</h1>
+  <p>For rescue groups and vet clinics working with Rescue Lens.
+    <br><span class="muted small">Reporting an animal? <a href="{{ url_for('index') }}">You don't need an account.</a></span></p>
+</section>
+
+{% if not google_ready %}
+  <div class="flash flash-error">Google sign-in isn't set up yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env (see README).</div>
+{% endif %}
+
+<div class="login-grid">
+  <section class="card login-card">
+    <div class="login-icon">🏠</div>
+    <h2>Rescue groups</h2>
+    <p class="muted small">See reports in your city, take cases and update their status.</p>
+    <a class="btn btn-google btn-block" href="{{ url_for('login_google', as='rescue_group', next=next) }}">
+      <span class="g-logo">G</span> Continue with Google
+    </a>
+  </section>
+  <section class="card login-card">
+    <div class="login-icon">🩺</div>
+    <h2>Vet clinics</h2>
+    <p class="muted small">Get critical cases first and coordinate treatment with rescuers.</p>
+    <a class="btn btn-google btn-block" href="{{ url_for('login_google', as='vet', next=next) }}">
+      <span class="g-logo">G</span> Continue with Google
+    </a>
+  </section>
+</div>
+
+<p class="center muted small">
+  Not registered yet? Ask the Rescue Lens admin to add your Gmail address.
+  · <a href="{{ url_for('login_google', as='admin', next=next) }}">Admin sign in</a>
+</p>
+{% endblock %}

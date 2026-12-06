@@ -1,0 +1,43 @@
+{% macro urgency_pill(urgency) -%}
+  <span class="pill pill-{{ urgency }}">{{ URGENCY_LABELS[urgency][0] }}</span>
+{%- endmacro %}
+
+{% macro status_pill(status) -%}
+  <span class="status status-{{ status }}">{{ STATUS_LABELS.get(status, status) }}</span>
+{%- endmacro %}
+
+{% macro stat_tiles(stats) -%}
+  <div class="stats">
+    <div class="stat"><span class="stat-num">{{ stats.open }}</span><span class="stat-label">Open cases</span></div>
+    <div class="stat stat-critical"><span class="stat-num">{{ stats.critical }}</span><span class="stat-label">Critical &amp; open</span></div>
+    <div class="stat"><span class="stat-num">{{ stats.unclaimed }}</span><span class="stat-label">Nobody on it yet</span></div>
+    <div class="stat stat-good"><span class="stat-num">{{ stats.rescued }}</span><span class="stat-label">Rescued</span></div>
+  </div>
+{%- endmacro %}
+
+{% macro case_card(r, show_claimer=true) -%}
+  <a class="case {{ 'case-closed' if not r.is_open }} case-{{ r.urgency }}" href="{{ url_for('show_report', public_id=r.public_id) }}">
+    <img src="{{ url_for('static', filename='uploads/' ~ r.photo) }}" alt="" loading="lazy">
+    <div class="case-body">
+      <div class="case-top">
+        {{ urgency_pill(r.urgency) }}
+        <strong>{{ r.animal|capitalize }}</strong>
+        {{ status_pill(r.status) }}
+      </div>
+      <p class="case-summary">{{ r.summary }}</p>
+      <p class="case-meta">
+        📍 {{ r.location_text or r.city or 'No location given' }}{% if r.location_text and r.city %}, {{ r.city }}{% endif %}
+        · {{ r.created_at.strftime('%d %b, %H:%M') }}
+        {% if show_claimer and r.claimed_by %} · 🤝 {{ r.claimed_by.name }}{% endif %}
+      </p>
+    </div>
+  </a>
+{%- endmacro %}
+
+{% macro case_filters(show, options) -%}
+  <div class="tabs" role="tablist">
+    {% for key, label in options %}
+      <a role="tab" class="tab {{ 'active' if show == key }}" href="?show={{ key }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+{%- endmacro %}

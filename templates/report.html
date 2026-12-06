@@ -1,41 +1,62 @@
 {% extends "base.html" %}
-{% block title %}Report #{{ report.id }} · Rescue Lens{% endblock %}
+{% from "_macros.html" import status_pill with context %}
+{% block title %}{{ report.animal|capitalize }} · {{ URGENCY_LABELS[report.urgency][0] }} · Rescue Lens{% endblock %}
 {% block content %}
+<section class="urgency-banner urgency-{{ report.urgency }}">
+  <span class="urgency-icon">{{ {'critical': '🚨', 'urgent': '⚠️', 'stable': '✅', 'unclear': '❔'}[report.urgency] }}</span>
+  <div>
+    <strong>{{ URGENCY_LABELS[report.urgency][0] }}</strong>
+    <span>{{ URGENCY_LABELS[report.urgency][1] }}</span>
+  </div>
+</section>
+
+{% if report.claimed_by and report.is_open %}
+  <div class="flash flash-ok">🤝 <strong>{{ report.claimed_by.name }}</strong> has taken this case. Help is on the way.</div>
+{% elif report.status == 'rescued' %}
+  <div class="flash flash-ok">💚 This animal has been rescued. Thank you for reporting!</div>
+{% endif %}
+
 <section class="card">
-  <div class="urgency urgency-{{ report.urgency }}">{{ URGENCY_LABELS[report.urgency] }}</div>
   <div class="report-head">
     <img src="{{ url_for('static', filename='uploads/' ~ report.photo) }}" alt="Photo of the reported animal">
     <div>
       <h1>{{ report.animal|capitalize }}</h1>
-      <p class="muted small">Report #{{ report.id }} · {{ report.created_at.strftime('%d %b %Y, %H:%M') }} UTC
-        · confidence: {{ report.confidence }} · status: <strong>{{ report.status }}</strong></p>
-      <p>{{ data.summary_for_rescuer }}</p>
-      {% if report.location_text or report.maps_link() %}
-        <p class="small">📍 {{ report.location_text }}
-          {% if report.maps_link() %}<a href="{{ report.maps_link() }}" target="_blank" rel="noopener">Open map</a>{% endif %}
+      <p class="summary">{{ data.summary_for_rescuer }}</p>
+      <div class="meta">
+        {{ status_pill(report.status) }}
+        <span class="muted small">Confidence: {{ report.confidence }}</span>
+        <span class="muted small">{{ report.created_at.strftime('%d %b %Y, %H:%M') }} UTC</span>
+      </div>
+      {% if report.location_text or report.city or report.maps_link() %}
+        <p class="location">📍 {{ report.location_text }}{% if report.location_text and report.city %}, {% endif %}{{ report.city }}
+          {% if report.maps_link() %}<a href="{{ report.maps_link() }}" target="_blank" rel="noopener">Open in Maps ↗</a>{% endif %}
         </p>
       {% endif %}
+      {% if is_staff and report.reporter_phone %}
+        <p class="location">📞 Reporter: <a href="tel:+{{ report.reporter_phone }}">+{{ report.reporter_phone }}</a></p>
+      {% endif %}
+      {% if is_staff and report.note %}<p class="small"><strong>Reporter's note:</strong> {{ report.note }}</p>{% endif %}
     </div>
   </div>
 
   {% if not report.is_animal %}
-    <p class="flash flash-error">We couldn't see an animal in this photo. Please try another photo.</p>
+    <div class="flash flash-error">We couldn't see an animal in this photo. Please try another one.</div>
   {% endif %}
 
   {% if data.visible_issues %}
     <h2>What we can see</h2>
-    <ul>{% for item in data.visible_issues %}<li>{{ item }}</li>{% endfor %}</ul>
+    <ul class="chips">{% for item in data.visible_issues %}<li>{{ item }}</li>{% endfor %}</ul>
   {% endif %}
 
   <div class="two-col">
     {% if data.dos %}
-    <div class="do">
+    <div class="advice advice-do">
       <h2>✅ Do</h2>
       <ul>{% for item in data.dos %}<li>{{ item }}</li>{% endfor %}</ul>
     </div>
     {% endif %}
     {% if data.donts %}
-    <div class="dont">
+    <div class="advice advice-dont">
       <h2>⛔ Don't</h2>
       <ul>{% for item in data.donts %}<li>{{ item }}</li>{% endfor %}</ul>
     </div>
@@ -43,40 +64,79 @@
   </div>
 </section>
 
+{% if can_manage %}
+<section class="card staff-panel">
+  <h2>Manage this case</h2>
+  <div class="staff-actions">
+    {% if my_rescuer and not report.claimed_by and report.is_open %}
+      <form method="post" action="{{ url_for('claim_case', public_id=report.public_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primary">🤝 Take this case</button>
+      </form>
+    {% elif report.claimed_by %}
+      <span>Taken by <strong>{{ report.claimed_by.name }}</strong></span>
+      {% if current_user.role == 'admin' or (my_rescuer and report.claimed_by_id == my_rescuer.id) %}
+        <form method="post" action="{{ url_for('release_case', public_id=report.public_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-ghost">Release</button>
+        </form>
+      {% endif %}
+    {% endif %}
+    <form method="post" action="{{ url_for('update_status', public_id=report.public_id) }}" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <select name="status" aria-label="Case status">
+        {% for s in STATUSES %}<option value="{{ s }}" {{ 'selected' if s == report.status }}>{{ STATUS_LABELS[s] }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn btn-soft">Update</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
 <section class="card">
   <h2>Alert rescuers on WhatsApp</h2>
+  <p class="muted small">Tap <strong>Send</strong> - WhatsApp opens with the report written for you. Just press send there.</p>
   {% if contacts %}
-    <p class="muted small">
-      {% if local %}Rescuers in {{ report.city }}:{% else %}No rescuers listed for this city yet - showing everyone:{% endif %}
-    </p>
+    {% if not local %}<p class="muted small">No partners in {{ report.city or 'your city' }} yet, so showing everyone.</p>{% endif %}
     <ul class="contacts">
       {% for rescuer, link in contacts %}
         <li>
-          <div>
+          <div class="contact-info">
             <strong>{{ rescuer.name }}</strong>
-            <span class="muted small">{{ rescuer.area ~ ', ' if rescuer.area }}{{ rescuer.city }}{{ ' · ' ~ rescuer.animals if rescuer.animals }}</span>
+            <span class="muted small">
+              <span class="kind kind-{{ rescuer.kind }}">{{ rescuer.kind_label }}</span>
+              {{ rescuer.area ~ ', ' if rescuer.area }}{{ rescuer.city }}{{ ' · ' ~ rescuer.animals if rescuer.animals }}
+            </span>
           </div>
-          <a class="button whatsapp" href="{{ link }}" target="_blank" rel="noopener">Send</a>
+          <a class="btn btn-whatsapp js-alert" href="{{ link }}" target="_blank" rel="noopener">Send</a>
         </li>
       {% endfor %}
     </ul>
   {% else %}
-    <p class="muted">No rescuers added yet. <a href="{{ url_for('rescuers') }}">Add one</a>, or share the report with anyone below.</p>
+    <p class="muted">No rescue partners have been added yet. Share the report with anyone who can help:</p>
   {% endif %}
-  <a class="button whatsapp wide" href="{{ share_link }}" target="_blank" rel="noopener">Share on WhatsApp (choose chat)</a>
+  <a class="btn btn-whatsapp-outline btn-block js-alert" href="{{ share_link }}" target="_blank" rel="noopener">Share on WhatsApp - choose a chat</a>
 
-  <details>
-    <summary>Preview message</summary>
+  <details class="preview">
+    <summary>See the message</summary>
     <pre class="message">{{ message }}</pre>
   </details>
-
-  <form method="post" action="{{ url_for('update_status', report_id=report.id) }}" class="status-form">
-    <label>Update status
-      <select name="status">
-        {% for s in STATUSES %}<option value="{{ s }}" {{ 'selected' if s == report.status }}>{{ s }}</option>{% endfor %}
-      </select>
-    </label>
-    <button type="submit" class="secondary">Save</button>
-  </form>
 </section>
+
+<p class="center"><a href="{{ url_for('index') }}">← Report another animal</a></p>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Mark the case as "rescuers alerted" when someone taps a WhatsApp button.
+  document.querySelectorAll(".js-alert").forEach((link) => {
+    link.addEventListener("click", () => {
+      fetch("{{ url_for('mark_alerted', public_id=report.public_id) }}", {
+        method: "POST",
+        headers: { "X-CSRF-Token": "{{ csrf_token() }}" },
+        keepalive: true,
+      });
+    });
+  });
+</script>
 {% endblock %}

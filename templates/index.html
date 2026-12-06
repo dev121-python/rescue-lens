@@ -1,70 +1,120 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="card">
+<section class="hero">
   <h1>Found an injured animal?</h1>
-  <p class="muted">Take a photo. We'll tell you how urgent it looks, what to do safely
-    right now, and help you alert local rescuers on WhatsApp.</p>
+  <p>Snap a photo. In about 10 seconds you'll know how urgent it is, what to do safely,
+    and who nearby can help.</p>
+  <ol class="steps">
+    <li><span>1</span>Photo</li>
+    <li><span>2</span>Safe first steps</li>
+    <li><span>3</span>Alert rescuers on WhatsApp</li>
+  </ol>
+</section>
 
-  <form id="report-form" method="post" action="{{ url_for('create_report') }}" enctype="multipart/form-data">
-    <label>Photo of the animal *
-      <input type="file" name="photo" accept="image/*" capture="environment" required>
-    </label>
+<form id="report-form" class="card" method="post" action="{{ url_for('create_report') }}" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-    <label>What did you notice? (optional)
-      <textarea name="note" rows="2" maxlength="1000" placeholder="e.g. dog hit by a bike, not getting up"></textarea>
-    </label>
+  <label class="dropzone" id="dropzone">
+    <input type="file" name="photo" id="photo" accept="image/*" capture="environment" required>
+    <div class="dropzone-empty" id="dropzone-empty">
+      <span class="dropzone-icon">📷</span>
+      <strong>Take or choose a photo</strong>
+      <span class="muted small">Get as close as is safe. JPG, PNG or WEBP, under 10 MB.</span>
+    </div>
+    <img id="preview" alt="Selected photo preview" hidden>
+  </label>
 
-    <label>City
-      <input type="text" name="city" list="city-list" maxlength="80" placeholder="e.g. Chennai">
-      <datalist id="city-list">
-        {% for city in cities %}<option value="{{ city }}">{% endfor %}
-      </datalist>
-    </label>
+  <label class="field">What did you notice? <span class="optional">optional</span>
+    <textarea name="note" rows="2" maxlength="1000" placeholder="e.g. dog hit by a bike, not getting up"></textarea>
+  </label>
 
-    <label>Where exactly? (landmark / street)
-      <input type="text" name="location_text" maxlength="300" placeholder="e.g. Outside Gate 2, Anna Nagar park">
-    </label>
-
+  <fieldset class="group">
+    <legend>Where is the animal?</legend>
+    <div class="row">
+      <label class="field">City
+        <input type="text" name="city" list="city-list" maxlength="80" placeholder="e.g. Chennai" autocomplete="address-level2">
+        <datalist id="city-list">
+          {% for city in cities %}<option value="{{ city }}">{% endfor %}
+        </datalist>
+      </label>
+      <label class="field">Landmark / street
+        <input type="text" name="location_text" maxlength="300" placeholder="e.g. Gate 2, Anna Nagar park">
+      </label>
+    </div>
     <input type="hidden" name="latitude" id="latitude">
     <input type="hidden" name="longitude" id="longitude">
-    <button type="button" class="secondary" id="locate-btn">📍 Add my GPS location</button>
-    <p class="muted small" id="locate-status"></p>
+    <button type="button" class="btn btn-soft" id="locate-btn">📍 Use my current location</button>
+    <span class="muted small" id="locate-status" aria-live="polite"></span>
+  </fieldset>
 
-    <label>Your phone (optional, so rescuers can call you)
-      <input type="tel" name="reporter_phone" maxlength="20" placeholder="98765 43210">
-    </label>
+  <label class="field">Your phone <span class="optional">optional, so rescuers can call you</span>
+    <input type="tel" name="reporter_phone" maxlength="20" placeholder="98765 43210" autocomplete="tel">
+  </label>
 
-    <button type="submit" id="submit-btn">Check urgency</button>
-    <p class="muted small" id="wait-msg" hidden>Looking at the photo… this takes about 10 seconds.</p>
-  </form>
+  <button type="submit" class="btn btn-primary btn-block btn-lg" id="submit-btn">Check urgency</button>
+</form>
+
+<section class="tip">
+  <strong>⚠️ While you're here:</strong> keep a safe distance. Scared or hurt animals can bite.
+  Don't give food or water to an animal that may need surgery.
 </section>
 
-<section class="card safety">
-  <strong>While you wait:</strong> keep a safe distance. Scared or hurt animals can bite.
-  Don't feed or give water to an animal that may need surgery.
-</section>
+<div class="overlay" id="overlay" hidden>
+  <div class="overlay-box">
+    <div class="spinner" aria-hidden="true"></div>
+    <strong>Looking at the photo…</strong>
+    <p class="muted small" id="overlay-tip">Stay at a safe distance from the animal.</p>
+  </div>
+</div>
+{% endblock %}
 
+{% block scripts %}
 <script>
-  const btn = document.getElementById("locate-btn");
-  const status = document.getElementById("locate-status");
-  btn.addEventListener("click", () => {
-    if (!navigator.geolocation) { status.textContent = "GPS not available on this device."; return; }
-    status.textContent = "Finding you…";
+  // Photo preview
+  const photo = document.getElementById("photo");
+  const preview = document.getElementById("preview");
+  const empty = document.getElementById("dropzone-empty");
+  photo.addEventListener("change", () => {
+    const file = photo.files[0];
+    if (!file) return;
+    preview.src = URL.createObjectURL(file);
+    preview.hidden = false;
+    empty.hidden = true;
+  });
+
+  // GPS location
+  const locateBtn = document.getElementById("locate-btn");
+  const locateStatus = document.getElementById("locate-status");
+  locateBtn.addEventListener("click", () => {
+    if (!navigator.geolocation) { locateStatus.textContent = "Location isn't available on this device."; return; }
+    locateStatus.textContent = "Finding you…";
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         document.getElementById("latitude").value = pos.coords.latitude.toFixed(6);
         document.getElementById("longitude").value = pos.coords.longitude.toFixed(6);
-        status.textContent = "Location added ✓";
+        locateStatus.textContent = "✓ Location added";
+        locateBtn.classList.add("done");
       },
-      () => { status.textContent = "Couldn't get location - please type a landmark instead."; },
+      () => { locateStatus.textContent = "Couldn't get your location. Please type a landmark."; },
       { enableHighAccuracy: true, timeout: 10000 }
     );
   });
+
+  // Loading overlay with rotating safety tips
+  const tips = [
+    "Stay at a safe distance from the animal.",
+    "Don't try to lift an injured animal yourself.",
+    "If it's on a road, warn traffic only if it's safe for you.",
+    "Note any landmarks so rescuers can find the spot.",
+  ];
   document.getElementById("report-form").addEventListener("submit", () => {
-    const submit = document.getElementById("submit-btn");
-    submit.disabled = true;
-    submit.textContent = "Analysing…";
-    document.getElementById("wait-msg").hidden = false;
+    document.getElementById("submit-btn").disabled = true;
+    document.getElementById("overlay").hidden = false;
+    let i = 0;
+    setInterval(() => {
+      i = (i + 1) % tips.length;
+      document.getElementById("overlay-tip").textContent = tips[i];
+    }, 3000);
   });
 </script>
 {% endblock %}

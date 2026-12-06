@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stat_tiles, case_card, case_filters with context %}
+{% block title %}Admin · Rescue Lens{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="role-tag role-admin">Admin</span>
+    <h1>Dashboard</h1>
+    <p class="muted">{{ partners|length }} partner{{ '' if partners|length == 1 else 's' }}
+      · {{ admin_count }} admin{{ '' if admin_count == 1 else 's' }}</p>
+  </div>
+  <a class="btn btn-primary" href="#add-partner">+ Add partner</a>
+</div>
+
+{{ stat_tiles(stats) }}
+
+<div class="admin-grid">
+  <section class="card">
+    <h2>Cases</h2>
+    {{ case_filters(show, [('open', 'Open'), ('all', 'All')]) }}
+    {% if reports %}
+      <div class="case-list">
+        {% for r in reports %}{{ case_card(r) }}{% endfor %}
+      </div>
+    {% else %}
+      <div class="empty"><div class="big-emoji">🐾</div><p class="muted">No cases yet.</p></div>
+    {% endif %}
+  </section>
+
+  <div>
+    <section class="card" id="partners">
+      <h2>Rescue groups &amp; vets</h2>
+      {% if partners %}
+        <ul class="partner-list">
+          {% for p in partners %}
+            <li>
+              <div class="contact-info">
+                <strong>{{ p.name }}</strong>
+                <span class="muted small"><span class="kind kind-{{ p.kind }}">{{ p.kind_label }}</span> {{ p.area ~ ', ' if p.area }}{{ p.city }}</span>
+                <span class="muted small">✉️ {{ p.email or '—' }} · 📱 +{{ p.phone }}</span>
+              </div>
+              <form method="post" action="{{ url_for('delete_partner', rescuer_id=p.id) }}"
+                    onsubmit='return confirm({{ ("Remove " ~ p.name ~ "? They will no longer be able to sign in.")|tojson }});'>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-danger btn-sm">Remove</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted">No partners yet. Add your first rescue group or vet below.</p>
+      {% endif %}
+    </section>
+
+    <section class="card" id="add-partner">
+      <h2>Add a partner</h2>
+      <p class="muted small">Only add people with their permission. They sign in with the Gmail address you enter here,
+        and passersby send WhatsApp alerts to their number.</p>
+      <form method="post" action="{{ url_for('add_partner') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="segmented">
+          <label><input type="radio" name="kind" value="rescue_group" checked><span>🏠 Rescue group</span></label>
+          <label><input type="radio" name="kind" value="vet"><span>🩺 Vet clinic</span></label>
+        </div>
+        <label class="field">Name *<input name="name" required maxlength="120" placeholder="e.g. Paws Rescue Trust"></label>
+        <label class="field">Google sign-in email *<input name="email" type="email" required maxlength="200" placeholder="name@gmail.com"></label>
+        <label class="field">WhatsApp number *<input name="phone" type="tel" required maxlength="20" placeholder="98765 43210"></label>
+        <div class="row">
+          <label class="field">City *<input name="city" required maxlength="80"></label>
+          <label class="field">Area<input name="area" maxlength="120"></label>
+        </div>
+        <label class="field">Animals they help<input name="animals" maxlength="120" placeholder="e.g. dogs, cats, birds"></label>
+        <button type="submit" class="btn btn-primary btn-block">Add partner</button>
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}

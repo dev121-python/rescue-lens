@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ error.code }} · Rescue Lens{% endblock %}
+{% block content %}
+<section class="card center">
+  <div class="big-emoji">{{ {404: '🔍', 403: '🔒'}.get(error.code, '⚠️') }}</div>
+  <h1>{{ {404: 'Page not found', 403: "You don't have access to this page", 400: 'Something went wrong'}.get(error.code, 'Error') }}</h1>
+  {% if error.code == 400 %}<p class="muted">{{ error.description }}</p>{% endif %}
+  <a class="btn" href="{{ url_for('index') }}">Back to home</a>
+</section>
+{% endblock %}

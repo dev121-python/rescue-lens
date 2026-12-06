@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stat_tiles, case_card, case_filters with context %}
+{% block title %}Cases · {{ rescuer.name }}{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="kind kind-{{ rescuer.kind }}">{{ rescuer.kind_label }}</span>
+    <h1>{{ rescuer.name }}</h1>
+    <p class="muted">Cases in {{ rescuer.city }}{{ ' · ' ~ rescuer.area if rescuer.area }}</p>
+  </div>
+</div>
+
+{{ stat_tiles(stats) }}
+
+<section class="card">
+  {{ case_filters(show, [('open', 'Open'), ('mine', 'Taken by us'), ('all', 'All')]) }}
+  {% if reports %}
+    <div class="case-list">
+      {% for r in reports %}{{ case_card(r) }}{% endfor %}
+    </div>
+  {% else %}
+    <div class="empty">
+      <div class="big-emoji">🐕</div>
+      <p class="muted">No {{ {'open': 'open', 'mine': 'taken', 'all': ''}[show] }} cases right now.</p>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

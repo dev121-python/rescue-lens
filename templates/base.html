@@ -3,29 +3,61 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#c2410c">
   <title>{% block title %}Rescue Lens{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
   <header class="topbar">
-    <a class="brand" href="{{ url_for('index') }}">🐾 Rescue Lens</a>
-    <nav>
-      <a href="{{ url_for('index') }}">Report</a>
-      <a href="{{ url_for('list_reports') }}">Cases</a>
-      <a href="{{ url_for('rescuers') }}">Rescuers</a>
-    </nav>
+    <div class="topbar-inner">
+      <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">🐾</span> Rescue Lens</a>
+      <nav>
+        <a href="{{ url_for('index') }}" class="{{ 'active' if request.endpoint == 'index' }}">Report</a>
+        {% if current_user %}
+          {% if current_user.role == 'admin' %}
+            <a href="{{ url_for('admin_dashboard') }}" class="{{ 'active' if request.endpoint == 'admin_dashboard' }}">Admin</a>
+          {% else %}
+            <a href="{{ url_for('partner_dashboard') }}" class="{{ 'active' if request.endpoint == 'partner_dashboard' }}">Cases</a>
+          {% endif %}
+          <details class="user-menu">
+            <summary>
+              {% if current_user.picture %}<img src="{{ current_user.picture }}" alt="" referrerpolicy="no-referrer">
+              {% else %}<span class="avatar">{{ current_user.name[:1]|upper }}</span>{% endif %}
+            </summary>
+            <div class="user-menu-panel">
+              <strong>{{ current_user.name }}</strong>
+              <span class="muted small">{{ current_user.email }}</span>
+              <span class="role-tag role-{{ current_user.role }}">
+                {{ 'Admin' if current_user.role == 'admin' else PARTNER_KINDS[current_user.role] }}
+                {% if current_user.rescuer %} · {{ current_user.rescuer.name }}{% endif %}
+              </span>
+              <form method="post" action="{{ url_for('logout') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-ghost btn-block">Sign out</button>
+              </form>
+            </div>
+          </details>
+        {% else %}
+          <a href="{{ url_for('login') }}" class="{{ 'active' if request.endpoint == 'login' }}">Partner sign in</a>
+        {% endif %}
+      </nav>
+    </div>
   </header>
-  <main>
+
+  <main class="{% block main_class %}narrow{% endblock %}">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, text in messages %}
-        <div class="flash flash-{{ category }}">{{ text }}</div>
+        <div class="flash flash-{{ category }}" role="status">{{ text }}</div>
       {% endfor %}
     {% endwith %}
     {% block content %}{% endblock %}
   </main>
+
   <footer>
     Rescue Lens gives first-aid guidance only, not a veterinary diagnosis.
     Always contact a rescuer or vet.
   </footer>
+  {% block scripts %}{% endblock %}
 </body>
 </html>
