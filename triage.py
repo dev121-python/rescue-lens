@@ -1,5 +1,5 @@
 """
-triage.py - the brain of Rescue Lens.
+triage.py - the brain of Strayline.
 
 Sends a photo (+ optional note) to Claude and gets back a structured
 triage report as a Python dict, using tool use to force a fixed schema.
@@ -36,7 +36,7 @@ MAX_IMAGE_SIDE = 1000  # pixels; smaller image = cheaper + faster call
 # ---------------------------------------------------------------------------
 # 1. System prompt: who Claude is and the rules it must follow
 # ---------------------------------------------------------------------------
-SYSTEM_PROMPT = """You are Rescue Lens, a calm first-response assistant that helps ordinary
+SYSTEM_PROMPT = """You are Strayline, a calm first-response assistant that helps ordinary
 people in India who have just found a street animal that may be injured or sick.
 
 The person sending the photo is a passerby, not a vet or rescuer. They may be

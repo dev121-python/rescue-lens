@@ -1,5 +1,5 @@
 """
-models.py - the database tables for Rescue Lens.
+models.py - the database tables for Strayline.
 """
 
 import uuid

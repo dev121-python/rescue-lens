@@ -1,4 +1,4 @@
-# rescue-lens
+# Strayline
 AI first responder for injured strays in India: photo → urgency + safe steps → WhatsApp alert to local rescuers.
 
 ## How it works
@@ -25,7 +25,7 @@ cp .env.example .env              # then fill in the values
 ```
 
 ### Google sign-in setup
-1. Go to https://console.cloud.google.com/ and create a project (e.g. "Rescue Lens").
+1. Go to https://console.cloud.google.com/ and create a project (e.g. "Strayline").
 2. **APIs & Services → OAuth consent screen**: choose *External*, fill in the app name and your email. While the app is in *Testing* mode, add every partner's Gmail under **Test users** (or click *Publish app*; the basic email/profile scopes don't need Google review).
 3. **APIs & Services → Credentials → Create credentials → OAuth client ID** → *Web application*. Under **Authorized redirect URIs** add:
    - `http://127.0.0.1:5000/auth/callback`

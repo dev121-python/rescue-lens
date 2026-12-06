@@ -255,7 +255,7 @@ def test_staff_are_not_limited(client):
 def test_app_name_setting(flask_app, client):
     flask_app.config["APP_NAME"] = "Piddu"
     page = client.get("/").get_data(as_text=True)
-    assert "Piddu" in page and "Rescue Lens" not in page
+    assert "Piddu" in page and "Strayline" not in page
 
 
 def test_postgres_url_is_fixed(monkeypatch):

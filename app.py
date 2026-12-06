@@ -1,5 +1,5 @@
 """
-app.py - the Rescue Lens web app.
+app.py - the Strayline web app.
 
 Flow:
     1. A passerby uploads a photo of an injured street animal (+ optional
@@ -23,7 +23,18 @@ from datetime import timedelta
 from urllib.parse import quote
 
 from dotenv import load_dotenv
-from flask import Flask, abort, flash, g, redirect, render_template, request, send_file, url_for
+from flask import (
+    Flask,
+    abort,
+    current_app,
+    flash,
+    g,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    url_for,
+)
 from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -69,7 +80,7 @@ PARTNER_ROLES = tuple(PARTNER_KINDS)
 # 1. App setup
 # ---------------------------------------------------------------------------
 def database_url():
-    url = os.environ.get("DATABASE_URL") or "sqlite:///" + os.path.join(BASE_DIR, "rescue_lens.db")
+    url = os.environ.get("DATABASE_URL") or "sqlite:///" + os.path.join(BASE_DIR, "rescue_lens.db")  # old name kept so existing data loads
     # Hosts like Render/Neon give "postgres://..."; SQLAlchemy wants this form.
     for prefix in ("postgres://", "postgresql://"):
         if url.startswith(prefix):
@@ -82,7 +93,7 @@ def create_app(config=None):
     behind_proxy = os.environ.get("BEHIND_PROXY") == "1"
     app.config.update(
         # Change the app's name in one place (e.g. APP_NAME=Piddu in .env).
-        APP_NAME=os.environ.get("APP_NAME", "Rescue Lens"),
+        APP_NAME=os.environ.get("APP_NAME", "Strayline"),
         # How many reports one IP address may send in 24 hours.
         REPORTS_PER_DAY=int(os.environ.get("REPORTS_PER_DAY", "5")),
         # Signs the login cookie. If it's missing we use a random one, so
@@ -196,7 +207,7 @@ def alert_message(report, report_url):
     """The WhatsApp text a passerby sends to a rescuer."""
     data = report.triage or {}
     lines = [
-        f"🚨 Rescue Lens alert - {report.urgency.upper()}",
+        f"🚨 {current_app.config['APP_NAME']} alert - {report.urgency.upper()}",
         f"Animal: {report.animal}",
         data.get("summary_for_rescuer", ""),
     ]
