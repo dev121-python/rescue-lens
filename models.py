@@ -75,6 +75,10 @@ class Report(db.Model):
     claimed_by = db.relationship("Rescuer")
     created_at = db.Column(db.DateTime(timezone=True), default=utc_now)
     updated_at = db.Column(db.DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+    events = db.relationship(
+        "CaseEvent", order_by="CaseEvent.created_at", cascade="all, delete-orphan",
+        back_populates="report",
+    )
 
     @property
     def is_open(self):
@@ -90,6 +94,40 @@ class Report(db.Model):
         if self.location_text:
             return "https://maps.google.com/?q=" + quote(self.location_text)
         return ""
+
+
+EVENT_LABELS = {
+    "reported": "Reported",
+    "alerted": "Rescuers alerted on WhatsApp",
+    "claimed": "Case taken",
+    "released": "Case released",
+    "status_changed": "Status changed",
+    "auto_released": "Released (partner removed)",
+}
+
+
+class CaseEvent(db.Model):
+    """One thing that happened to a case. Never edited or deleted, so it
+    becomes each partner's track record: response times, rescues, etc."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    report_id = db.Column(db.Integer, db.ForeignKey("report.id"), index=True, nullable=False)
+    report = db.relationship("Report", back_populates="events")
+    action = db.Column(db.String(30), nullable=False)  # see EVENT_LABELS
+    from_status = db.Column(db.String(20))
+    to_status = db.Column(db.String(20))
+    # The partner the event is about. Their id and name are copied (no link),
+    # so the history survives even if the admin removes the partner later.
+    rescuer_id = db.Column(db.Integer, index=True)
+    rescuer_name = db.Column(db.String(120), default="")
+    actor_email = db.Column(db.String(200), default="")  # who did it; empty = passerby
+    actor_role = db.Column(db.String(20), default="public")
+    note = db.Column(db.Text, default="")  # for case notes later
+    created_at = db.Column(db.DateTime(timezone=True), default=utc_now, index=True)
+
+    @property
+    def label(self):
+        return EVENT_LABELS.get(self.action, self.action)
 
 
 class ReportAttempt(db.Model):

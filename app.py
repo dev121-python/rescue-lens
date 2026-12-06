@@ -44,6 +44,7 @@ from models import (
     PARTNER_KINDS,
     STATUSES,
     URGENCY_ORDER,
+    CaseEvent,
     Report,
     ReportAttempt,
     Rescuer,
@@ -275,6 +276,26 @@ def can_manage(report):
     return rescuer is not None and report in cases_for_partner(rescuer)
 
 
+def record(report, action, from_status=None, rescuer=None):
+    """Add one line to the case's history (saved with the next commit)."""
+    user = g.get("user")
+    if rescuer is None:
+        # The partner who acted, or else (e.g. the admin acted) whoever has the case.
+        rescuer = (user["rescuer"] if user else None) or report.claimed_by
+    db.session.add(
+        CaseEvent(
+            report=report,
+            action=action,
+            from_status=from_status,
+            to_status=report.status,
+            rescuer_id=rescuer.id if rescuer else None,
+            rescuer_name=rescuer.name if rescuer else "",
+            actor_email=user["email"] if user else "",
+            actor_role=user["role"] if user else "public",
+        )
+    )
+
+
 def get_report(public_id):
     return Report.query.filter_by(public_id=public_id).first() or abort(404)
 
@@ -376,8 +397,10 @@ def register_routes(app):
             urgency=urgency,
             confidence=result.get("confidence", "low"),
             triage=result,
+            status="new",
         )
         db.session.add(report)
+        record(report, "reported")
         db.session.commit()
         return redirect(url_for("show_report", public_id=report.public_id))
 
@@ -423,6 +446,7 @@ def register_routes(app):
         report = get_report(public_id)
         if report.status == "new":
             report.status = "alerted"
+            record(report, "alerted", from_status="new")
             db.session.commit()
         return ("", 204)
 
@@ -434,8 +458,10 @@ def register_routes(app):
         if not can_manage(report):
             abort(403)
         status = request.form.get("status")
-        if status in STATUSES:
+        if status in STATUSES and status != report.status:
+            old = report.status
             report.status = status
+            record(report, "status_changed", from_status=old)
             db.session.commit()
             flash(f"Status changed to “{STATUS_LABELS[status]}”.", "ok")
         return redirect(request.referrer or url_for("show_report", public_id=public_id))
@@ -450,9 +476,11 @@ def register_routes(app):
         if report.claimed_by_id and report.claimed_by_id != rescuer.id:
             flash(f"{report.claimed_by.name} has already taken this case.", "error")
         else:
+            old = report.status
             report.claimed_by_id = rescuer.id
             if report.status in ("new", "alerted"):
                 report.status = "accepted"
+            record(report, "claimed", from_status=old, rescuer=rescuer)
             db.session.commit()
             flash("You've taken this case. The reporter can see help is on the way.", "ok")
         return redirect(request.referrer or url_for("show_report", public_id=public_id))
@@ -464,9 +492,11 @@ def register_routes(app):
         mine = g.user["rescuer"] and report.claimed_by_id == g.user["rescuer"].id
         if not (mine or g.user["role"] == "admin"):
             abort(403)
+        old, claimer = report.status, report.claimed_by
         report.claimed_by_id = None
         if report.status == "accepted":
             report.status = "alerted"
+        record(report, "released", from_status=old, rescuer=claimer)
         db.session.commit()
         flash("Case released so another group can take it.", "ok")
         return redirect(request.referrer or url_for("show_report", public_id=public_id))
@@ -565,9 +595,11 @@ def register_routes(app):
         rescuer = db.session.get(Rescuer, rescuer_id) or abort(404)
         # Hand their open cases back so someone else can take them.
         for report in Report.query.filter_by(claimed_by_id=rescuer.id):
+            old = report.status
             report.claimed_by_id = None
             if report.status == "accepted":
                 report.status = "alerted"
+            record(report, "auto_released", from_status=old, rescuer=rescuer)
         db.session.delete(rescuer)
         db.session.commit()
         flash(f"Removed {rescuer.name}. They can no longer sign in.", "ok")

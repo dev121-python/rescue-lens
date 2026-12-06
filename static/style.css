@@ -281,6 +281,17 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--b
 .message { white-space: pre-wrap; background: var(--soft); padding: .8rem; border-radius: 10px;
   font-size: .85rem; font-family: inherit; }
 
+.history summary { display: flex; align-items: baseline; gap: .6rem; cursor: pointer; list-style: none; }
+.history summary::-webkit-details-marker { display: none; }
+.history summary h2 { margin: 0; }
+.history summary h2::before { content: "▸ "; color: var(--muted); }
+.history[open] summary h2::before { content: "▾ "; }
+.timeline { list-style: none; padding: 0 0 0 1rem; margin: .9rem 0 0; border-left: 2px solid var(--line); }
+.timeline li { position: relative; padding: 0 0 .8rem .6rem; }
+.timeline li::before { content: ""; position: absolute; left: -1.4rem; top: .45rem; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--brand); border: 2px solid var(--card); }
+.timeline .muted { display: block; }
+
 /* ---------- Pills ---------- */
 .pill { display: inline-block; font-size: .7rem; font-weight: 800; text-transform: uppercase;
   letter-spacing: .04em; padding: .15rem .55rem; border-radius: 99px; color: #fff; }

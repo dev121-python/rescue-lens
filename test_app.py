@@ -18,7 +18,7 @@ from PIL import Image
 import app as app_module
 import auth
 from app import clean_phone, create_app
-from models import Report, ReportAttempt, Rescuer, db
+from models import CaseEvent, Report, ReportAttempt, Rescuer, db
 
 ADMIN = "admin@example.com"
 
@@ -400,6 +400,67 @@ def test_admin_partner_validation(client):
     for form in bad:
         client.post("/admin/partners", data=form)
     assert Rescuer.query.count() == 0
+
+
+# ---- Case history ------------------------------------------------------------
+def actions(report):
+    return [(e.action, e.from_status, e.to_status, e.rescuer_name, e.actor_role)
+            for e in CaseEvent.query.filter_by(report_id=report.id).order_by(CaseEvent.id)]
+
+
+def test_full_case_history(client):
+    add_partner()
+    report = submit_report(client, city="Chennai")
+    client.post(f"/r/{report.public_id}/alerted")
+    client.post(f"/r/{report.public_id}/alerted")          # second tap: no duplicate
+
+    sign_in(client, "paws@gmail.com")
+    client.post(f"/r/{report.public_id}/claim")
+    client.post(f"/r/{report.public_id}/status", data={"status": "accepted"})  # no change: not logged
+    client.post(f"/r/{report.public_id}/status", data={"status": "rescued"})
+
+    assert actions(report) == [
+        ("reported", None, "new", "", "public"),
+        ("alerted", "new", "alerted", "", "public"),
+        ("claimed", "alerted", "accepted", "Paws Chennai", "rescue_group"),
+        ("status_changed", "accepted", "rescued", "Paws Chennai", "rescue_group"),
+    ]
+    event = CaseEvent.query.filter_by(action="claimed").one()
+    assert event.actor_email == "paws@gmail.com" and event.created_at is not None
+
+
+def test_admin_status_change_credits_the_claiming_partner(client):
+    rescuer = add_partner()
+    report = submit_report(client, city="Chennai")
+    report.claimed_by_id, report.status = rescuer.id, "accepted"
+    db.session.commit()
+    sign_in(client, ADMIN)
+    client.post(f"/r/{report.public_id}/status", data={"status": "rescued"})
+    last = actions(report)[-1]
+    assert last == ("status_changed", "accepted", "rescued", "Paws Chennai", "admin")
+
+
+def test_history_survives_partner_removal(client):
+    rescuer = add_partner()
+    report = submit_report(client, city="Chennai")
+    sign_in(client, "paws@gmail.com")
+    client.post(f"/r/{report.public_id}/claim")
+    client.post(f"/r/{report.public_id}/release")
+    client.post(f"/r/{report.public_id}/claim")
+
+    sign_in(client, ADMIN)
+    client.post(f"/admin/partners/{rescuer.id}/delete")
+    assert [a[0] for a in actions(report)] == ["reported", "claimed", "released", "claimed", "auto_released"]
+    assert actions(report)[-1][3] == "Paws Chennai"  # name kept after removal
+
+
+def test_history_shown_to_staff_only(client):
+    add_partner()
+    report = submit_report(client, city="Chennai")
+    assert "Case history" not in client.get(f"/r/{report.public_id}").get_data(as_text=True)
+    sign_in(client, "paws@gmail.com")
+    page = client.get(f"/r/{report.public_id}").get_data(as_text=True)
+    assert "Case history" in page and "Reported" in page
 
 
 # ---- CSRF ----------------------------------------------------------------------

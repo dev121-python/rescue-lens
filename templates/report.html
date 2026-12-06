@@ -93,6 +93,27 @@
 </section>
 {% endif %}
 
+{% if is_staff and report.events %}
+<section class="card">
+  <details class="history">
+    <summary><h2>Case history</h2><span class="muted small">{{ report.events|length }} event{{ '' if report.events|length == 1 else 's' }}</span></summary>
+    <ol class="timeline">
+      {% for e in report.events|reverse %}
+        <li>
+          <strong>{{ e.label }}</strong>
+          {%- if e.action == 'status_changed' %}: {{ STATUS_LABELS.get(e.from_status, e.from_status) }} → {{ STATUS_LABELS.get(e.to_status, e.to_status) }}{% endif %}
+          {% if e.rescuer_name %} · {{ e.rescuer_name }}{% endif %}
+          <span class="muted small">
+            {{ e.created_at.strftime('%d %b %Y, %H:%M') }} UTC
+            · by {{ e.actor_email or 'reporter' }}
+          </span>
+        </li>
+      {% endfor %}
+    </ol>
+  </details>
+</section>
+{% endif %}
+
 <section class="card">
   <h2>Alert rescuers on WhatsApp</h2>
   <p class="muted small">Tap <strong>Send</strong> - WhatsApp opens with the report written for you. Just press send there.</p>
